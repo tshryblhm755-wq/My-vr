@@ -1,0 +1,147 @@
+package com.example.vrbrowser;
+
+import android.app.Activity;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.os.Bundle;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+
+public class MainActivity extends Activity {
+
+    private WebView web;
+
+    private static final String HOME =
+        "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'>" +
+        "<style>body{background:#101020;color:#fff;font-family:sans-serif;text-align:center;margin:0;padding:16px}" +
+        "a{display:block;background:#2b5cff;color:#fff;text-decoration:none;font-size:28px;" +
+        "padding:22px;margin:14px 8px;border-radius:16px}h1{font-size:30px}</style></head><body>" +
+        "<h1>الصفحة الرئيسية</h1>" +
+        "<a href='https://www.google.com'>Google</a>" +
+        "<a href='https://m.youtube.com'>YouTube</a>" +
+        "<a href='https://gemini.google.com'>Gemini</a>" +
+        "<a href='https://ar.wikipedia.org'>ويكيبيديا</a>" +
+        "</body></html>";
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        web.setWebViewClient(new WebViewClient());
+        web.setWebChromeClient(new WebChromeClient());
+        web.loadDataWithBaseURL("https://home.local/", HOME, "text/html", "utf-8", null);
+
+        StereoLayout root = new StereoLayout(this);
+        root.addView(web);
+        setContentView(root);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web.canGoBack()) {
+            web.goBack();
+        } else {
+            finish();
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        }
+    }
+
+    // يعرض النافذة مرتين: نصف الشاشة لكل عين
+    static class StereoLayout extends FrameLayout {
+
+        private boolean touchInRight = false;
+
+        private final Runnable tick = new Runnable() {
+            @Override
+            public void run() {
+                invalidate();
+                postOnAnimation(this);
+            }
+        };
+
+        StereoLayout(Context c) {
+            super(c);
+            setWillNotDraw(false);
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            postOnAnimation(tick);
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            removeCallbacks(tick);
+            super.onDetachedFromWindow();
+        }
+
+        @Override
+        protected void onMeasure(int wSpec, int hSpec) {
+            int w = MeasureSpec.getSize(wSpec);
+            int h = MeasureSpec.getSize(hSpec);
+            setMeasuredDimension(w, h);
+            int cw = MeasureSpec.makeMeasureSpec(w / 2, MeasureSpec.EXACTLY);
+            int ch = MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY);
+            for (int i = 0; i < getChildCount(); i++) {
+                getChildAt(i).measure(cw, ch);
+            }
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            for (int i = 0; i < getChildCount(); i++) {
+                getChildAt(i).layout(0, 0, (r - l) / 2, b - t);
+            }
+        }
+
+        @Override
+        protected void dispatchDraw(Canvas canvas) {
+            super.dispatchDraw(canvas);
+            canvas.save();
+            canvas.translate(getWidth() / 2f, 0);
+            super.dispatchDraw(canvas);
+            canvas.restore();
+        }
+
+        // اللمس بالنصف الأيمن يتحول لنفس المكان بالنافذة الأصلية
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent ev) {
+            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                touchInRight = ev.getX() >= getWidth() / 2f;
+            }
+            MotionEvent e = MotionEvent.obtain(ev);
+            if (touchInRight) {
+                e.offsetLocation(-getWidth() / 2f, 0);
+            }
+            boolean handled = super.dispatchTouchEvent(e);
+            e.recycle();
+            return handled;
+        }
+    }
+}
